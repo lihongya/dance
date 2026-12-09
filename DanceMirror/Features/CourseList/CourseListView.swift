@@ -13,71 +13,85 @@ struct CourseListView: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                Section {
-                    storageSummary
+            courseList
+                .navigationTitle("舞蹈课")
+                .toolbar { addButtonItem }
+                .overlay { importOverlay }
+                .onChange(of: pickerItems) { _, items in
+                    handlePicked(items)
                 }
-
-                Section("我的课程") {
-                    if courses.isEmpty {
-                        Text("点右上角 ＋，从相册选一段上课视频")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-
-                    ForEach(courses) { course in
-                        NavigationLink {
-                            CourseDetailView(course: course)
-                        } label: {
-                            CourseRowView(course: course)
-                        }
-                    }
-                    .onDelete(perform: deleteCourses)
+                .confirmationDialog("已导入完成，是否删除相册里的原片？",
+                                    isPresented: $showDeleteOriginalsPrompt,
+                                    titleVisibility: .visible) {
+                    deleteOriginalButtons
+                } message: {
+                    Text("压缩版已保存在 App 内，删除后不影响查看。")
                 }
-            }
-            .navigationTitle("舞蹈课")
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    PhotosPicker(selection: $pickerItems,
-                                 maxSelectionCount: 10,
-                                 matching: .videos) {
-                        Image(systemName: "plus")
-                    }
+                .alert("出错了", isPresented: errorBinding) {
+                    Button("好", role: .cancel) { presenter.errorMessage = nil }
+                } message: {
+                    Text(presenter.errorMessage ?? "")
                 }
-            }
-            .overlay {
-                if presenter.isImporting {
-                    importingOverlay
-                }
-            }
-            .onChange(of: pickerItems) { _, items in
-                guard !items.isEmpty else { return }
-                let picked = items
-                pickerItems = []
-                Task {
-                    await presenter.importItems(picked, context: context)
-                    showDeleteOriginalsPrompt = !presenter.importedAssetIDs.isEmpty
-                }
-            }
-            .confirmationDialog("已导入完成，是否删除相册里的原片？",
-                                isPresented: $showDeleteOriginalsPrompt,
-                                titleVisibility: .visible) {
-                Button("删除原片，释放空间", role: .destructive) {
-                    Task { await presenter.deleteOriginals() }
-                }
-                Button("稍后再说", role: .cancel) {}
-            } message: {
-                Text("压缩版已保存在 App 内，删除后不影响查看。")
-            }
-            .alert("出错了", isPresented: errorBinding) {
-                Button("好", role: .cancel) { presenter.errorMessage = nil }
-            } message: {
-                Text(presenter.errorMessage ?? "")
-            }
         }
     }
 
     // MARK: - Subviews
+
+    private var courseList: some View {
+        List {
+            Section {
+                storageSummary
+            }
+
+            Section("我的课程") {
+                courseRows
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var courseRows: some View {
+        if courses.isEmpty {
+            Text("点右上角 ＋，从相册选一段上课视频")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+
+        ForEach(courses) { course in
+            NavigationLink {
+                CourseDetailView(course: course)
+            } label: {
+                CourseRowView(course: course)
+            }
+        }
+        .onDelete(perform: deleteCourses)
+    }
+
+    @ToolbarContentBuilder
+    private var addButtonItem: some ToolbarContent {
+        ToolbarItem(placement: .topBarTrailing) {
+            PhotosPicker(selection: $pickerItems,
+                         maxSelectionCount: 10,
+                         matching: .videos) {
+                Image(systemName: "plus")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var importOverlay: some View {
+        if presenter.isImporting {
+            importingOverlay
+        }
+    }
+
+    @ViewBuilder
+    private var deleteOriginalButtons: some View {
+        Button("删除原片，释放空间", role: .destructive) {
+            Task { await presenter.deleteOriginals() }
+        }
+        Button("稍后再说", role: .cancel) {}
+    }
 
     private var storageSummary: some View {
         let totalBytes = courses.reduce(Int64(0)) { $0 + $1.fileSize }
@@ -113,6 +127,16 @@ struct CourseListView: View {
     }
 
     // MARK: - Actions
+
+    private func handlePicked(_ items: [PhotosPickerItem]) {
+        guard !items.isEmpty else { return }
+        let picked = items
+        pickerItems = []
+        Task {
+            await presenter.importItems(picked, context: context)
+            showDeleteOriginalsPrompt = !presenter.importedAssetIDs.isEmpty
+        }
+    }
 
     private func deleteCourses(_ offsets: IndexSet) {
         for index in offsets {
