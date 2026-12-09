@@ -7,8 +7,8 @@ on:
 
 jobs:
   build:
-    # macos-14 自带 Xcode 15.x，正好覆盖 iOS 17 SDK
-    runs-on: macos-14
+    # macos-14 已被 GitHub 停用，改用 macos-15（自带 Xcode 16）
+    runs-on: macos-15
     timeout-minutes: 30
 
     steps:
